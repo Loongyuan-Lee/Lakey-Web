@@ -1,15 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { I18nStrings } from '../core/i18n';
+import { KeyerAlgorithm } from '../core/keyerEngine';
 import { KOCH_RECOMMENDED_ORDER, paramsToWpm, wpmToParams } from '../core/morseTable';
 import { NetworkStatus } from '../core/networkEngine';
-import { LakeySerialEngine } from '../core/serialEngine';
-import { LakeySettings, sanitizeSettings, SerialKeyPin } from '../core/settings';
+import { LakeySerialEngine, SerialInputState } from '../core/serialEngine';
+import {
+  formatKeyCodeLabel,
+  KEY_ADAPTER_PRESETS,
+  LakeySettings,
+  sanitizeSettings,
+  SerialKeyPin,
+} from '../core/settings';
 
 interface SettingsModalProps {
   settings: LakeySettings;
   t: I18nStrings;
   networkStatus: NetworkStatus;
   serialConnected: boolean;
+  serialInputState: SerialInputState;
   onConnectSerial: () => Promise<boolean>;
   onDisconnectSerial: () => Promise<void>;
   onSave: (next: LakeySettings) => void;
@@ -17,6 +25,7 @@ interface SettingsModalProps {
 }
 
 type TabKey = 'general' | 'send' | 'recv' | 'koch' | 'network' | 'io';
+type CaptureTarget = null | 'straight' | 'leftPaddle' | 'rightPaddle';
 
 interface NumericInputProps {
   value: number;
@@ -96,6 +105,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   t,
   networkStatus,
   serialConnected,
+  serialInputState,
   onConnectSerial,
   onDisconnectSerial,
   onSave,
@@ -124,7 +134,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [hostInput, setHostInput] = useState('');
   const [portInput, setPortInput] = useState(String(settings.localPort));
   const [selectedHostIdx, setSelectedHostIdx] = useState<number>(-1);
-  const [capturingKey, setCapturingKey] = useState(false);
+  const [captureTarget, setCaptureTarget] = useState<CaptureTarget>(null);
+
+  // Window-level capture listener so Left/Right Shift, Ctrl, Enter, Space, etc. capture cleanly
+  useEffect(() => {
+    if (!captureTarget) return;
+    const onCapture = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setCaptureTarget(null);
+        return;
+      }
+      const codeStr = e.code || e.key;
+      const keyCode = e.keyCode || e.which || 13;
+      if (captureTarget === 'straight') {
+        setDraft((prev) => ({ ...prev, cwKeyCodeStr: codeStr, cwKeyCode: keyCode }));
+      } else if (captureTarget === 'leftPaddle') {
+        setDraft((prev) => ({ ...prev, leftPaddleCode: codeStr }));
+      } else if (captureTarget === 'rightPaddle') {
+        setDraft((prev) => ({ ...prev, rightPaddleCode: codeStr }));
+      }
+      setCaptureTarget(null);
+    };
+    window.addEventListener('keydown', onCapture, true);
+    return () => window.removeEventListener('keydown', onCapture, true);
+  }, [captureTarget]);
 
   const applyWpmToDraft = (rawStr: string, base: LakeySettings): LakeySettings => {
     const parsed = parseInt(rawStr.trim(), 10);
@@ -197,14 +232,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (capturingKey) {
+    if (captureTarget) {
       e.preventDefault();
       e.stopPropagation();
-      const code = e.keyCode || e.which;
-      if (code > 0) {
-        setDraft((prev) => ({ ...prev, cwKeyCode: code }));
-      }
-      setCapturingKey(false);
       return;
     }
     if (e.key === 'Escape') {
@@ -395,23 +425,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <span className="unit">0~1.0</span>
                     </label>
                     <label>
-                      <span>{t.cwKey}</span>
-                      <div className="inline-input-btn">
-                        <NumericInput
-                          min={1}
-                          max={255}
-                          value={draft.cwKeyCode}
-                          onCommit={(v) => setDraft((prev) => ({ ...prev, cwKeyCode: v }))}
-                        />
-                        <button
-                          type="button"
-                          className={`win-btn mini ${capturingKey ? 'active' : ''}`}
-                          onClick={() => setCapturingKey((v) => !v)}
-                        >
-                          {capturingKey ? '...' : 'Key'}
-                        </button>
-                      </div>
-                      <span className="unit">VK</span>
+                      <span>{t.wordDelay}</span>
+                      <NumericInput
+                        min={20}
+                        max={5000}
+                        value={draft.wordDelay}
+                        onCommit={(v) => setDraft((prev) => ({ ...prev, wordDelay: v }))}
+                      />
+                      <span className="unit">(ms)</span>
                     </label>
 
                     <label>
@@ -424,16 +445,118 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       />
                       <span className="unit">(ms)</span>
                     </label>
-                    <label>
-                      <span>{t.wordDelay}</span>
-                      <NumericInput
-                        min={20}
-                        max={5000}
-                        value={draft.wordDelay}
-                        onCommit={(v) => setDraft((prev) => ({ ...prev, wordDelay: v }))}
-                      />
-                      <span className="unit">(ms)</span>
+                  </div>
+                </fieldset>
+
+                <fieldset className="win-fieldset">
+                  <legend>{t.keyerGroup}</legend>
+                  <div className="keyer-config-grid">
+                    <label className="keyer-select-row">
+                      <span>{t.keyerModeLabel}</span>
+                      <select
+                        className="wide-select"
+                        value={draft.keyerMode}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            keyerMode: e.target.value as KeyerAlgorithm,
+                          }))
+                        }
+                      >
+                        <option value="classic">{t.keyerModeClassic}</option>
+                        <option value="iambicA">{t.keyerModeIambicA}</option>
+                        <option value="iambicB">{t.keyerModeIambicB}</option>
+                        <option value="bug">{t.keyerModeBug}</option>
+                      </select>
                     </label>
+
+                    <label className="keyer-select-row">
+                      <span>{t.keyPresetLabel}</span>
+                      <select
+                        className="wide-select"
+                        value={
+                          KEY_ADAPTER_PRESETS.find(
+                            (p) =>
+                              p.cwKeyCodeStr === draft.cwKeyCodeStr &&
+                              p.leftPaddleCode === draft.leftPaddleCode &&
+                              p.rightPaddleCode === draft.rightPaddleCode
+                          )?.id || 'custom'
+                        }
+                        onChange={(e) => {
+                          const preset = KEY_ADAPTER_PRESETS.find((p) => p.id === e.target.value);
+                          if (preset) {
+                            setDraft((prev) => ({
+                              ...prev,
+                              cwKeyCodeStr: preset.cwKeyCodeStr,
+                              cwKeyCode: preset.cwKeyCode,
+                              leftPaddleCode: preset.leftPaddleCode,
+                              rightPaddleCode: preset.rightPaddleCode,
+                            }));
+                          }
+                        }}
+                      >
+                        {KEY_ADAPTER_PRESETS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {settings.lang === 'zh' ? p.labelZh : p.labelEn}
+                          </option>
+                        ))}
+                        <option value="custom">
+                          {settings.lang === 'zh' ? '自定义按键' : 'Custom Bindings'}
+                        </option>
+                      </select>
+                    </label>
+
+                    <div className="key-bind-cards">
+                      <div className="key-bind-item">
+                        <span className="key-bind-label">{t.cwKey}</span>
+                        <code className="key-bind-badge">
+                          {formatKeyCodeLabel(draft.cwKeyCodeStr)}
+                        </code>
+                        <button
+                          type="button"
+                          className={`win-btn mini ${captureTarget === 'straight' ? 'active' : ''}`}
+                          onClick={() =>
+                            setCaptureTarget((curr) => (curr === 'straight' ? null : 'straight'))
+                          }
+                        >
+                          {captureTarget === 'straight' ? t.capturingPrompt : t.btnCaptureKey}
+                        </button>
+                      </div>
+
+                      <div className="key-bind-item">
+                        <span className="key-bind-label">{t.leftPaddleKey}</span>
+                        <code className="key-bind-badge">
+                          {formatKeyCodeLabel(draft.leftPaddleCode)}
+                        </code>
+                        <button
+                          type="button"
+                          className={`win-btn mini ${captureTarget === 'leftPaddle' ? 'active' : ''}`}
+                          onClick={() =>
+                            setCaptureTarget((curr) => (curr === 'leftPaddle' ? null : 'leftPaddle'))
+                          }
+                        >
+                          {captureTarget === 'leftPaddle' ? t.capturingPrompt : t.btnCaptureKey}
+                        </button>
+                      </div>
+
+                      <div className="key-bind-item">
+                        <span className="key-bind-label">{t.rightPaddleKey}</span>
+                        <code className="key-bind-badge">
+                          {formatKeyCodeLabel(draft.rightPaddleCode)}
+                        </code>
+                        <button
+                          type="button"
+                          className={`win-btn mini ${captureTarget === 'rightPaddle' ? 'active' : ''}`}
+                          onClick={() =>
+                            setCaptureTarget((curr) =>
+                              curr === 'rightPaddle' ? null : 'rightPaddle'
+                            )
+                          }
+                        >
+                          {captureTarget === 'rightPaddle' ? t.capturingPrompt : t.btnCaptureKey}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </fieldset>
                 <p className="tab-desc">{t.sendHint}</p>
@@ -789,6 +912,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     )}
                   </div>
                 </fieldset>
+
+                <fieldset className="win-fieldset">
+                  <legend>{t.ioInputGroup}</legend>
+                  <div className="io-input-col">
+                    <label className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={draft.serialInputEnable}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, serialInputEnable: e.target.checked }))
+                        }
+                      />
+                      <span>{t.ioInputEnable}</span>
+                    </label>
+                    <div className="io-row" style={{ marginBottom: 0 }}>
+                      <label className="checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={draft.serialInputInvert}
+                          onChange={(e) =>
+                            setDraft((prev) => ({ ...prev, serialInputInvert: e.target.checked }))
+                          }
+                        />
+                        <span>{t.ioInputInvert}</span>
+                      </label>
+                      <label className="checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={draft.serialInputBiasPower}
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              serialInputBiasPower: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span>{t.ioInputBias}</span>
+                      </label>
+                    </div>
+                    {serialConnected && (
+                      <div className="serial-live-leds">
+                        <span className={`serial-led-pill ${serialInputState.left ? 'on' : ''}`}>
+                          ● CTS ({settings.lang === 'zh' ? '手键/左桨' : 'Key/Left'})
+                        </span>
+                        <span className={`serial-led-pill ${serialInputState.right ? 'on' : ''}`}>
+                          ● DSR ({settings.lang === 'zh' ? '右桨' : 'Right'})
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </fieldset>
+
                 <p className="tab-desc">{t.ioDesc}</p>
                 <div className="io-warn-box">{t.ioWarn}</div>
               </>

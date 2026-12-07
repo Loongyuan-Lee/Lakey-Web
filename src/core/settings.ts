@@ -1,9 +1,107 @@
+import { KeyerAlgorithm } from './keyerEngine';
 import { KOCH_RECOMMENDED_ORDER, wpmToParams } from './morseTable';
 
 export type Language = 'zh' | 'en';
 export type ThemeMode = 'dark' | 'light';
 export type AudioInputMode = 'loopback' | 'mic';
 export type SerialKeyPin = 'dtr' | 'rts' | 'both';
+
+export interface KeyPreset {
+  id: string;
+  labelZh: string;
+  labelEn: string;
+  cwKeyCodeStr: string;
+  cwKeyCode: number;
+  leftPaddleCode: string;
+  rightPaddleCode: string;
+}
+
+export const KEY_ADAPTER_PRESETS: KeyPreset[] = [
+  {
+    id: 'lakey-default',
+    labelZh: 'Lakey 默认 (Enter / [ ])',
+    labelEn: 'Lakey Default (Enter / [ ])',
+    cwKeyCodeStr: 'Enter',
+    cwKeyCode: 13,
+    leftPaddleCode: 'BracketLeft',
+    rightPaddleCode: 'BracketRight',
+  },
+  {
+    id: 'vband-ctrl',
+    labelZh: 'VBand 适配器 (左/右 Ctrl)',
+    labelEn: 'VBand Adapter (L/R Ctrl)',
+    cwKeyCodeStr: 'ControlLeft',
+    cwKeyCode: 17,
+    leftPaddleCode: 'ControlLeft',
+    rightPaddleCode: 'ControlRight',
+  },
+  {
+    id: 'vband-bracket',
+    labelZh: 'VBand 适配器 ([ / ])',
+    labelEn: 'VBand Adapter ([ / ])',
+    cwKeyCodeStr: 'BracketLeft',
+    cwKeyCode: 219,
+    leftPaddleCode: 'BracketLeft',
+    rightPaddleCode: 'BracketRight',
+  },
+  {
+    id: 'lr-shift',
+    labelZh: '左右 Shift 双桨',
+    labelEn: 'Left / Right Shift',
+    cwKeyCodeStr: 'ShiftLeft',
+    cwKeyCode: 16,
+    leftPaddleCode: 'ShiftLeft',
+    rightPaddleCode: 'ShiftRight',
+  },
+  {
+    id: 'zx-keys',
+    labelZh: '键盘 Z / X 双桨',
+    labelEn: 'Keyboard Z / X',
+    cwKeyCodeStr: 'Space',
+    cwKeyCode: 32,
+    leftPaddleCode: 'KeyZ',
+    rightPaddleCode: 'KeyX',
+  },
+  {
+    id: 'arrows',
+    labelZh: '左右方向键 (← / →)',
+    labelEn: 'Arrow Keys (← / →)',
+    cwKeyCodeStr: 'Enter',
+    cwKeyCode: 13,
+    leftPaddleCode: 'ArrowLeft',
+    rightPaddleCode: 'ArrowRight',
+  },
+];
+
+export function formatKeyCodeLabel(code: string): string {
+  const map: Record<string, string> = {
+    Enter: 'Enter',
+    NumpadEnter: 'NumEnter',
+    Space: 'Space',
+    BracketLeft: '[',
+    BracketRight: ']',
+    ControlLeft: 'L-Ctrl',
+    ControlRight: 'R-Ctrl',
+    ShiftLeft: 'L-Shift',
+    ShiftRight: 'R-Shift',
+    AltLeft: 'L-Alt',
+    AltRight: 'R-Alt',
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    ArrowUp: '↑',
+    ArrowDown: '↓',
+    Comma: ',',
+    Period: '.',
+    Slash: '/',
+    Backslash: '\\',
+    Semicolon: ';',
+    Quote: "'",
+  };
+  if (map[code]) return map[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  return code || '—';
+}
 
 export interface HostNode {
   hostName: string;
@@ -34,7 +132,11 @@ export interface LakeySettings {
   recvFreqEnd: number; // Hz (default 1250)
 
   // [MAINPANEL]
-  cwKeyCode: number; // Win32 / DOM keyCode (default 13 = Enter)
+  cwKeyCode: number; // Win32 / DOM keyCode (default 13 = Enter, for lakey.ini compat)
+  cwKeyCodeStr: string; // DOM KeyboardEvent.code (e.g. 'Enter', 'ShiftLeft', 'ControlLeft')
+  leftPaddleCode: string; // DOM KeyboardEvent.code for Left Paddle (default 'BracketLeft')
+  rightPaddleCode: string; // DOM KeyboardEvent.code for Right Paddle (default 'BracketRight')
+  keyerMode: KeyerAlgorithm; // 'classic' | 'iambicA' | 'iambicB' | 'bug'
   sendVolDb: number; // -80..0
   sendSpeedWpm: number; // 5..30
   specBrightnessDb: number; // -60..60
@@ -57,6 +159,9 @@ export interface LakeySettings {
   closeByte: string; // HEX e.g. '00'
   serialPin: SerialKeyPin;
   serialInvert: boolean;
+  serialInputEnable: boolean; // Read CTS (straight/left) & DSR (right) via Web Serial
+  serialInputInvert: boolean;
+  serialInputBiasPower: boolean; // Hold DTR/RTS high to power passive key contacts when output keying disabled
 
   // Web audio input preference
   audioInputMode: AudioInputMode;
@@ -92,6 +197,10 @@ export function createDefaultSettings(): LakeySettings {
     recvFreqEnd: 1250,
 
     cwKeyCode: 13, // VK_RETURN (Enter)
+    cwKeyCodeStr: 'Enter',
+    leftPaddleCode: 'BracketLeft',
+    rightPaddleCode: 'BracketRight',
+    keyerMode: 'iambicB',
     sendVolDb: -6,
     sendSpeedWpm: 20,
     specBrightnessDb: 12,
@@ -111,6 +220,9 @@ export function createDefaultSettings(): LakeySettings {
     closeByte: '00',
     serialPin: 'dtr',
     serialInvert: false,
+    serialInputEnable: false,
+    serialInputInvert: false,
+    serialInputBiasPower: true,
 
     audioInputMode: 'loopback',
   };
@@ -158,6 +270,25 @@ export function sanitizeSettings(raw: Partial<LakeySettings>, base?: LakeySettin
     recvFreqEnd,
 
     cwKeyCode: Math.round(clampNum(merged.cwKeyCode, 1, 255, defaults.cwKeyCode)),
+    cwKeyCodeStr:
+      typeof merged.cwKeyCodeStr === 'string' && merged.cwKeyCodeStr.trim()
+        ? merged.cwKeyCodeStr.trim()
+        : defaults.cwKeyCodeStr,
+    leftPaddleCode:
+      typeof merged.leftPaddleCode === 'string' && merged.leftPaddleCode.trim()
+        ? merged.leftPaddleCode.trim()
+        : defaults.leftPaddleCode,
+    rightPaddleCode:
+      typeof merged.rightPaddleCode === 'string' && merged.rightPaddleCode.trim()
+        ? merged.rightPaddleCode.trim()
+        : defaults.rightPaddleCode,
+    keyerMode:
+      merged.keyerMode === 'classic' ||
+      merged.keyerMode === 'iambicA' ||
+      merged.keyerMode === 'iambicB' ||
+      merged.keyerMode === 'bug'
+        ? merged.keyerMode
+        : defaults.keyerMode,
     sendVolDb: clampNum(merged.sendVolDb, -80, 0, defaults.sendVolDb),
     sendSpeedWpm: clampNum(merged.sendSpeedWpm, 5, 30, defaults.sendSpeedWpm),
     specBrightnessDb: clampNum(merged.specBrightnessDb, -60, 60, defaults.specBrightnessDb),
@@ -183,6 +314,10 @@ export function sanitizeSettings(raw: Partial<LakeySettings>, base?: LakeySettin
     closeByte: typeof merged.closeByte === 'string' && merged.closeByte ? merged.closeByte.slice(0, 2) : '00',
     serialPin: merged.serialPin === 'rts' || merged.serialPin === 'both' ? merged.serialPin : 'dtr',
     serialInvert: Boolean(merged.serialInvert),
+    serialInputEnable: Boolean(merged.serialInputEnable),
+    serialInputInvert: Boolean(merged.serialInputInvert),
+    serialInputBiasPower:
+      typeof merged.serialInputBiasPower === 'boolean' ? merged.serialInputBiasPower : true,
 
     audioInputMode: merged.audioInputMode === 'mic' ? 'mic' : 'loopback',
   };
@@ -229,6 +364,10 @@ export function exportSettingsToIni(s: LakeySettings): string {
     `recvfreqend=${s.recvFreqEnd}`,
     '[MAINPANEL]',
     `cwkeycode=${s.cwKeyCode}`,
+    `cwkeycodestr=${s.cwKeyCodeStr}`,
+    `leftpaddlecode=${s.leftPaddleCode}`,
+    `rightpaddlecode=${s.rightPaddleCode}`,
+    `keyermode=${s.keyerMode}`,
     `sendvol=${s.sendVolDb.toFixed(4)}`,
     `sendspeed=${s.sendSpeedWpm.toFixed(4)}`,
     `specbrightness=${s.specBrightnessDb.toFixed(4)}`,
@@ -295,6 +434,15 @@ export function importSettingsFromIni(iniText: string, base: LakeySettings): Lak
       if (key === 'recvfreqend') next.recvFreqEnd = parseInt(val, 10) || next.recvFreqEnd;
     } else if (section === 'MAINPANEL') {
       if (key === 'cwkeycode') next.cwKeyCode = parseInt(val, 10) || next.cwKeyCode;
+      if (key === 'cwkeycodestr' && val) next.cwKeyCodeStr = val;
+      if (key === 'leftpaddlecode' && val) next.leftPaddleCode = val;
+      if (key === 'rightpaddlecode' && val) next.rightPaddleCode = val;
+      if (
+        key === 'keyermode' &&
+        (val === 'classic' || val === 'iambicA' || val === 'iambicB' || val === 'bug')
+      ) {
+        next.keyerMode = val;
+      }
       if (key === 'cw') {
         const parts = val.split(',');
         if (parts.length >= 5) {

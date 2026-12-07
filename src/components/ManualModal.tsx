@@ -24,10 +24,10 @@ export const ManualModal: React.FC<ManualModalProps> = ({ lang, onClose }) => {
         <div className="manual-body">
           {isZh ? (
             <>
-              <h3>1. 四种发报方式</h3>
+              <h3>1. 四种发报方式与多键形 / 练习器兼容</h3>
               <ul>
-                <li><strong>手动键 (Manual)：</strong>鼠标按住右下角 <code>CW</code> 大按钮，或按键盘 <code>Enter</code>（可在设置中修改 VK Code）。松开即停，并在 Send 栏实时翻译电码。</li>
-                <li><strong>自动键 (Auto)：</strong>按 <code>Tab</code> 或点击“手动”按钮切换为 <code>自动(左/右)</code> 或 <code>自动(右/左)</code>，在 <code>CW</code> 按钮上按住鼠标左键/右键连续拍发嘀/嗒。</li>
+                <li><strong>手动键 (Manual)：</strong>鼠标/触屏按住右下角 <code>CW</code> 大按钮，或使用键盘/USB HID 练习器按键（默认 <code>Enter</code>，可在 <code>设置 → 发送</code> 中一键套用预设或直接<strong>按一下真实练习器捕获键码</strong>）。松开即停，并在 Send 栏实时翻译电码。</li>
+                <li><strong>自动键 (Auto / Iambic A / Iambic B / Bug)：</strong>按 <code>Tab</code> 或点击“手动”按钮切换为 <code>自动(左/右)</code> 或 <code>自动(右/左)</code>，支持 <strong>Iambic B（默认双桨挤压交替）</strong>、<strong>Iambic A</strong>、<strong>Lakey 原版经典</strong>及 <strong>Bug 半自动键</strong>四种算法。可在 <code>CW</code> 键板按住鼠标左/右键挤压拍发，或使用 <strong>VBand (左/右 Ctrl 或 [ / ])、左/右 Shift、Z / X、方向键</strong>等任意自定义键位。</li>
                 <li><strong>字符发报：</strong>直接敲击键盘字母/数字/符号键，或点击左下角 42 个电码按键，字符进入发送队列（最长 8192 字）自动拍发。</li>
                 <li><strong>文件发报：</strong>点击 <code>打开文件...</code> (<code>F6</code>) 选择文本文件自动发报；按 <code>暂停</code> (<code>F5</code>) 可随时暂停队列。</li>
               </ul>
@@ -49,18 +49,18 @@ export const ManualModal: React.FC<ManualModalProps> = ({ lang, onClose }) => {
                 <li><strong>发送训练：</strong>菜单 <code>工具 → 发送训练</code>，导入报底后手工拍发，结束后自动统计正确率与 PARIS 标准速率并导出 <code>.jrn</code> 记录文件。</li>
               </ul>
 
-              <h3>5. 网络通联 &amp; 外部串口键控</h3>
+              <h3>5. 网络通联 &amp; 外部串口收发 (Web Serial)</h3>
               <ul>
                 <li><strong>网络通联：</strong>同浏览器打开两个标签页，在设置中启用相同端口即可即时双向 CW 通联；跨互联网时将对方“本机呼号/ID”添加到主机列表即可通过 WebRTC P2P 低延迟通联。</li>
-                <li><strong>I/O 硬件键控：</strong>在桌面版 Chrome/Edge 中，设置 → I/O 页支持通过 <code>Web Serial API</code> 直接控制 USB 转串口的 <code>DTR / RTS</code> 引脚键控真实电台。</li>
+                <li><strong>I/O 硬件串口收发：</strong>在桌面版 Chrome/Edge 中，<code>设置 → I/O</code> 页既支持通过 USB 转串口 <code>DTR / RTS</code> 引脚<strong>键控真实电台</strong>，也支持直接读取 <code>CTS / DSR</code> 引脚信号接入物理直键或双桨电键（可选极性反相与 DTR/RTS 偏置供电）。</li>
               </ul>
             </>
           ) : (
             <>
-              <h3>1. Four Sending Modes</h3>
+              <h3>1. Four Sending Modes &amp; Universal Key / Adapter Support</h3>
               <ul>
-                <li><strong>Manual Key:</strong> Hold the big <code>CW</code> button with mouse/touch or press <code>Enter</code> (configurable VK code in Settings). Real-time Morse decoding appears in the Send strip.</li>
-                <li><strong>Auto Keyer (Paddle):</strong> Press <code>Tab</code> or click <code>Manual</code> to cycle <code>Auto(L/R)</code> / <code>Auto(R/L)</code>, then hold Left/Right mouse buttons on the <code>CW</code> pad for continuous di/dah.</li>
+                <li><strong>Manual Straight Key:</strong> Hold the big <code>CW</code> pad with mouse/touch or press your straight key / USB HID adapter (defaults to <code>Enter</code>; pick a preset or click <strong>Capture Key</strong> in <code>Settings → Send</code> to bind any physical key/adapter). Real-time Morse decoding appears in the Send strip.</li>
+                <li><strong>Auto Paddle Keyer (Classic / Iambic A / Iambic B / Bug):</strong> Press <code>Tab</code> or click <code>Manual</code> to cycle <code>Auto(L/R)</code> / <code>Auto(R/L)</code>. Supports <strong>Iambic B</strong> (default squeeze alternation), <strong>Iambic A</strong>, <strong>Lakey Classic</strong>, and semi-automatic <strong>Bug</strong> keying via mouse L/R squeeze or built-in adapter presets (<strong>VBand L/R Ctrl</strong>, <strong>VBand [ / ]</strong>, <strong>L/R Shift</strong>, <strong>Z / X</strong>, <strong>Arrow keys</strong>, or custom capture).</li>
                 <li><strong>Character Queue:</strong> Type letters/numbers on your keyboard or click any of the 42 Morse grid buttons to queue up to 8192 characters.</li>
                 <li><strong>File Send:</strong> Click <code>File...</code> (<code>F6</code>) to stream a <code>.txt</code> file; click <code>Pause</code> (<code>F5</code>) to pause/resume the queue.</li>
               </ul>
@@ -82,10 +82,10 @@ export const ManualModal: React.FC<ManualModalProps> = ({ lang, onClose }) => {
                 <li><strong>Send Training:</strong> Practice hand/paddle keying against a reference script and download the <code>.jrn</code> journal &amp; PARIS WPM report.</li>
               </ul>
 
-              <h3>5. Serverless Network QSO &amp; Web Serial Keying</h3>
+              <h3>5. Serverless Network QSO &amp; Web Serial Hardware I/O</h3>
               <ul>
                 <li><strong>Network QSO:</strong> Same-browser tabs talk instantly via BroadcastChannel on the same port; across the Internet, add your partner&apos;s Peer ID in Settings → Network for P2P WebRTC CW QSO.</li>
-                <li><strong>Web Serial I/O:</strong> Key a real CW transceiver via USB-to-Serial <code>DTR/RTS</code> pins right from Chrome/Edge (Settings → I/O).</li>
+                <li><strong>Web Serial I/O (Output &amp; Key Input):</strong> From desktop Chrome/Edge (<code>Settings → I/O</code>), key a real CW transceiver via USB-to-Serial <code>DTR/RTS</code> pins <em>or</em> connect a physical straight key / dual paddle directly via <code>CTS/DSR</code> input lines (with polarity invert &amp; optional bias power).</li>
               </ul>
             </>
           )}

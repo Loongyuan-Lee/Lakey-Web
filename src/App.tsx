@@ -15,6 +15,7 @@ import { SpectrogramCanvas, SpectrogramHandle } from './components/SpectrogramCa
 import { WaveCaptureCanvas, WaveCaptureHandle } from './components/WaveCaptureCanvas';
 import { AudioFrameData, LakeyAudioEngine } from './core/audioEngine';
 import { I18N } from './core/i18n';
+import { CwKeyerEngine } from './core/keyerEngine';
 import {
   getMorseCode,
   getMorseElements,
@@ -24,11 +25,12 @@ import {
 } from './core/morseTable';
 import { MorseParser } from './core/morseParser';
 import { LakeyNetworkEngine, NetworkStatus } from './core/networkEngine';
-import { LakeySerialEngine } from './core/serialEngine';
+import { LakeySerialEngine, SerialInputState } from './core/serialEngine';
 import {
   AudioInputMode,
   createDefaultSettings,
   exportSettingsToIni,
+  formatKeyCodeLabel,
   importSettingsFromIni,
   LakeySettings,
   loadSettings,
@@ -137,6 +139,10 @@ export const App: React.FC = () => {
     error: null,
   });
   const [serialConnected, setSerialConnected] = useState(false);
+  const [serialInputState, setSerialInputState] = useState<SerialInputState>({
+    left: false,
+    right: false,
+  });
 
   // Canvas & engine refs
   const waveRef = useRef<WaveCaptureHandle | null>(null);
@@ -147,6 +153,7 @@ export const App: React.FC = () => {
   const audioRef = useRef<LakeyAudioEngine | null>(null);
   const networkRef = useRef<LakeyNetworkEngine | null>(null);
   const serialRef = useRef<LakeySerialEngine | null>(null);
+  const keyerRef = useRef<CwKeyerEngine | null>(null);
 
   const sendFileInputRef = useRef<HTMLInputElement | null>(null);
   const importIniInputRef = useRef<HTMLInputElement | null>(null);
@@ -157,9 +164,6 @@ export const App: React.FC = () => {
   const sendQueueRef = useRef<Array<{ char: string; morse: MorseCodeEntry }>>([]);
   const queueRunIdRef = useRef<number>(0);
   const activeQueueRunIdRef = useRef<number | null>(null);
-  const autoKeyQueueRef = useRef<boolean[]>([]);
-  const autoKeyHoldRef = useRef<number>(-1);
-  const autoKeyRunningRef = useRef<boolean>(false);
   const unmountedRef = useRef<boolean>(false);
 
   // Parsers
@@ -403,12 +407,52 @@ export const App: React.FC = () => {
       net.startup(s.localPort, s.peerId, s.hosts);
     }
 
+    const keyer = new CwKeyerEngine({
+      getTiming: () => ({
+        shortHit: settingsRef.current.shortHit,
+        longHit: settingsRef.current.longHit,
+        hitDelay: settingsRef.current.hitDelay,
+      }),
+      onKeyDown: cwDown,
+      onKeyUp: cwUp,
+      isPaused: () => pausedRef.current,
+    });
+    keyer.setMode(s.keyerMode);
+    keyerRef.current = keyer;
+
     const serial = new LakeySerialEngine();
-    serial.setConfig(s.serialPin, s.serialInvert);
+    serial.setConfig({
+      outputEnabled: s.extPortEnable,
+      pin: s.serialPin,
+      invert: s.serialInvert,
+      inputEnabled: s.serialInputEnable,
+      inputInvert: s.serialInputInvert,
+      inputBiasPower: s.serialInputBiasPower,
+    });
+    serial.setOnInputChange((state) => {
+      setSerialInputState(state);
+      if (activeModalRef.current !== null) return;
+      const mode = autoKeyModeRef.current;
+      if (mode === 0) {
+        if (state.left) {
+          ensureAudioReady();
+          cwDown();
+        } else {
+          cwUp();
+        }
+      } else {
+        if (state.left || state.right) ensureAudioReady();
+        const diDown = mode === 1 ? state.left : state.right;
+        const dahDown = mode === 1 ? state.right : state.left;
+        keyerRef.current?.setDiPaddle(diDown);
+        keyerRef.current?.setDahPaddle(dahDown);
+      }
+    });
     serialRef.current = serial;
 
     return () => {
       unmountedRef.current = true;
+      keyer.stop();
       if (toastTimerRef.current !== null) {
         clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
@@ -417,7 +461,16 @@ export const App: React.FC = () => {
       void serial.disconnect();
       audio.dispose();
     };
-  }, [calcNwMaxShort, calcRecvMaxShort, calcSendMaxShort, handleSendWorkOut, showToast]);
+  }, [
+    calcNwMaxShort,
+    calcRecvMaxShort,
+    calcSendMaxShort,
+    cwDown,
+    cwUp,
+    ensureAudioReady,
+    handleSendWorkOut,
+    showToast,
+  ]);
 
   useEffect(() => {
     const period = Math.max(5, settings.sendJournalPeriod);
@@ -470,8 +523,16 @@ export const App: React.FC = () => {
     }
     sendParserRef.current?.setMaxShortCount(calcSendMaxShort(settings));
     nwParserRef.current?.setMaxShortCount(calcNwMaxShort(settings));
+    keyerRef.current?.setMode(settings.keyerMode);
     specRef.current?.setBrightness(settings.specBrightnessDb);
-    serialRef.current?.setConfig(settings.serialPin, settings.serialInvert);
+    serialRef.current?.setConfig({
+      outputEnabled: settings.extPortEnable,
+      pin: settings.serialPin,
+      invert: settings.serialInvert,
+      inputEnabled: settings.serialInputEnable,
+      inputInvert: settings.serialInputInvert,
+      inputBiasPower: settings.serialInputBiasPower,
+    });
   }, [settings, calcNwMaxShort, calcRecvMaxShort, calcSendMaxShort]);
 
   const syncQueueLabel = useCallback(() => {
@@ -524,32 +585,20 @@ export const App: React.FC = () => {
     }
   }, [cwDown, cwUp, syncQueueLabel]);
 
-  const runAutoKeyer = useCallback(async () => {
-    if (autoKeyRunningRef.current) return;
-    autoKeyRunningRef.current = true;
-    try {
-      while (
-        !unmountedRef.current &&
-        autoKeyQueueRef.current.length > 0 &&
-        !pausedRef.current &&
-        autoKeyModeRef.current !== 0
-      ) {
-        const isDi = autoKeyQueueRef.current.shift()!;
-        const s = settingsRef.current;
-        const hitMs = isDi ? s.shortHit : s.longHit;
-        cwDown();
-        await sleepAbortable(hitMs, () => unmountedRef.current);
-        cwUp();
-        await sleepAbortable(s.hitDelay, () => unmountedRef.current);
-
-        if (autoKeyHoldRef.current >= 0 && autoKeyQueueRef.current.length === 0) {
-          autoKeyQueueRef.current.push(autoKeyHoldRef.current === 1);
-        }
+  const setPaddleSide = useCallback(
+    (side: 'left' | 'right', down: boolean) => {
+      const mode = autoKeyModeRef.current;
+      if (mode === 0) return;
+      if (down) ensureAudioReady();
+      const isDi = (mode === 1 && side === 'left') || (mode === 2 && side === 'right');
+      if (isDi) {
+        keyerRef.current?.setDiPaddle(down);
+      } else {
+        keyerRef.current?.setDahPaddle(down);
       }
-    } finally {
-      autoKeyRunningRef.current = false;
-    }
-  }, [cwDown, cwUp]);
+    },
+    [ensureAudioReady]
+  );
 
   const pushTextToSendQueue = useCallback(
     (text: string) => {
@@ -563,6 +612,7 @@ export const App: React.FC = () => {
       }
       syncQueueLabel();
       if (autoKeyModeRef.current !== 0) {
+        keyerRef.current?.stop();
         autoKeyModeRef.current = 0;
         setAutoKeyMode(0);
       }
@@ -585,6 +635,7 @@ export const App: React.FC = () => {
       sendQueueRef.current.push({ char: entry.char, morse: entry });
       syncQueueLabel();
       if (autoKeyModeRef.current !== 0) {
+        keyerRef.current?.stop();
         autoKeyModeRef.current = 0;
         setAutoKeyMode(0);
       }
@@ -599,18 +650,17 @@ export const App: React.FC = () => {
       pausedRef.current = next;
       if (!next) {
         void runSendQueue();
-        void runAutoKeyer();
+        keyerRef.current?.resumeIfHeld();
       }
       return next;
     });
-  }, [runAutoKeyer, runSendQueue]);
+  }, [runSendQueue]);
 
   const handleCycleAutoKey = useCallback(() => {
     setAutoKeyMode((prev) => {
       const next = ((prev + 1) % 3) as AutoKeyMode;
+      keyerRef.current?.stop();
       autoKeyModeRef.current = next;
-      autoKeyHoldRef.current = -1;
-      autoKeyQueueRef.current = [];
       if (next === 0 && sendQueueRef.current.length > 0 && !pausedRef.current) {
         void runSendQueue();
       }
@@ -671,20 +721,18 @@ export const App: React.FC = () => {
 
   const handleCwPadDown = (btn: 0 | 2) => {
     ensureAudioReady();
-    const mode = autoKeyModeRef.current;
-    if (mode !== 0) {
-      const isDi = (mode === 1 && btn === 0) || (mode === 2 && btn === 2);
-      autoKeyHoldRef.current = isDi ? 1 : 0;
-      autoKeyQueueRef.current.push(isDi);
-      void runAutoKeyer();
+    if (autoKeyModeRef.current !== 0) {
+      setPaddleSide(btn === 0 ? 'left' : 'right', true);
     } else {
       cwDown();
     }
   };
 
-  const handleCwPadUp = () => {
+  const handleCwPadUp = (btn?: 0 | 2) => {
     if (autoKeyModeRef.current !== 0) {
-      autoKeyHoldRef.current = -1;
+      if (btn === 0) setPaddleSide('left', false);
+      else if (btn === 2) setPaddleSide('right', false);
+      else keyerRef.current?.stop();
     } else {
       cwUp();
     }
@@ -878,7 +926,37 @@ export const App: React.FC = () => {
         return;
       }
 
-      if (keyCode === settingsRef.current.cwKeyCode) {
+      const s = settingsRef.current;
+      const matchesStraightKey =
+        e.code === s.cwKeyCodeStr ||
+        (s.cwKeyCodeStr === 'Enter' && e.code === 'NumpadEnter') ||
+        (!s.cwKeyCodeStr && keyCode === s.cwKeyCode);
+
+      if (autoKeyModeRef.current !== 0) {
+        const isLeftPaddle =
+          e.code === s.leftPaddleCode ||
+          (s.leftPaddleCode !== 'ArrowRight' &&
+            s.rightPaddleCode !== 'ArrowLeft' &&
+            e.code === 'ArrowLeft');
+        const isRightPaddle =
+          e.code === s.rightPaddleCode ||
+          (s.leftPaddleCode !== 'ArrowRight' &&
+            s.rightPaddleCode !== 'ArrowLeft' &&
+            e.code === 'ArrowRight');
+
+        if (isLeftPaddle || isRightPaddle) {
+          e.preventDefault();
+          if (document.activeElement instanceof HTMLButtonElement) {
+            document.activeElement.blur();
+          }
+          if (!e.repeat) {
+            setPaddleSide(isLeftPaddle ? 'left' : 'right', true);
+          }
+          return;
+        }
+      }
+
+      if (matchesStraightKey) {
         e.preventDefault();
         if (document.activeElement instanceof HTMLButtonElement) {
           document.activeElement.blur();
@@ -886,18 +964,6 @@ export const App: React.FC = () => {
         if (!e.repeat) {
           ensureAudioReady();
           cwDown();
-        }
-        return;
-      }
-
-      if (
-        autoKeyModeRef.current !== 0 &&
-        (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === '[' || e.key === ']')
-      ) {
-        e.preventDefault();
-        if (!e.repeat) {
-          const leftPaddle = e.key === 'ArrowLeft' || e.key === '[';
-          handleCwPadDown(leftPaddle ? 0 : 2);
         }
         return;
       }
@@ -932,8 +998,33 @@ export const App: React.FC = () => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+      const s = settingsRef.current;
       const keyCode = e.keyCode || e.which;
-      if (keyCode === settingsRef.current.cwKeyCode) {
+      const matchesStraightKey =
+        e.code === s.cwKeyCodeStr ||
+        (s.cwKeyCodeStr === 'Enter' && e.code === 'NumpadEnter') ||
+        (!s.cwKeyCodeStr && keyCode === s.cwKeyCode);
+
+      if (autoKeyModeRef.current !== 0) {
+        const isLeftPaddle =
+          e.code === s.leftPaddleCode ||
+          (s.leftPaddleCode !== 'ArrowRight' &&
+            s.rightPaddleCode !== 'ArrowLeft' &&
+            e.code === 'ArrowLeft');
+        const isRightPaddle =
+          e.code === s.rightPaddleCode ||
+          (s.leftPaddleCode !== 'ArrowRight' &&
+            s.rightPaddleCode !== 'ArrowLeft' &&
+            e.code === 'ArrowRight');
+
+        if (isLeftPaddle || isRightPaddle) {
+          e.preventDefault();
+          setPaddleSide(isLeftPaddle ? 'left' : 'right', false);
+          return;
+        }
+      }
+
+      if (matchesStraightKey) {
         e.preventDefault();
         cwUp();
         return;
@@ -941,20 +1032,12 @@ export const App: React.FC = () => {
       if (e.key === ' ' || keyCode === 32) {
         e.preventDefault();
       }
-      if (
-        autoKeyModeRef.current !== 0 &&
-        (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === '[' || e.key === ']')
-      ) {
-        e.preventDefault();
-        handleCwPadUp();
-        return;
-      }
       setPressedMorseChar(null);
     };
 
     const onBlur = () => {
+      keyerRef.current?.stop();
       cwUp();
-      autoKeyHoldRef.current = -1;
       setPressedMorseChar(null);
     };
 
@@ -977,6 +1060,7 @@ export const App: React.FC = () => {
     handleToggleDisturb,
     handleTogglePause,
     pushSingleMorseEntry,
+    setPaddleSide,
   ]);
 
   useEffect(() => {
@@ -994,6 +1078,19 @@ export const App: React.FC = () => {
 
   const autoKeyLabel =
     autoKeyMode === 0 ? t.btnManual : autoKeyMode === 1 ? t.btnAutoLR : t.btnAutoRL;
+
+  const keyerShortName =
+    settings.keyerMode === 'iambicB'
+      ? 'Iambic B'
+      : settings.keyerMode === 'iambicA'
+        ? 'Iambic A'
+        : settings.keyerMode === 'bug'
+          ? 'Bug'
+          : 'Classic';
+
+  const straightKeyLabel = formatKeyCodeLabel(settings.cwKeyCodeStr);
+  const leftPaddleLabel = formatKeyCodeLabel(settings.leftPaddleCode);
+  const rightPaddleLabel = formatKeyCodeLabel(settings.rightPaddleCode);
 
   return (
     <div className="app-shell">
@@ -1495,10 +1592,14 @@ export const App: React.FC = () => {
               }}
               onMouseUp={(e) => {
                 e.preventDefault();
-                handleCwPadUp();
+                if (e.button === 0 || e.button === 2) {
+                  handleCwPadUp(e.button);
+                } else {
+                  handleCwPadUp();
+                }
               }}
               onMouseLeave={() => {
-                if (cwVisualDown || autoKeyHoldRef.current >= 0) {
+                if (cwVisualDown || autoKeyModeRef.current !== 0) {
                   handleCwPadUp();
                 }
               }}
@@ -1508,23 +1609,25 @@ export const App: React.FC = () => {
               }}
               onTouchEnd={(e) => {
                 e.preventDefault();
-                handleCwPadUp();
+                handleCwPadUp(0);
               }}
               onContextMenu={(e) => e.preventDefault()}
             >
               <div className="cw-pad-top-indicator">
                 <span className={`cw-led ${cwVisualDown ? 'on' : ''}`} />
-                <span className="cw-mode-tag">{autoKeyLabel}</span>
+                <span className="cw-mode-tag">
+                  {autoKeyMode === 0 ? autoKeyLabel : `${keyerShortName} · ${autoKeyLabel}`}
+                </span>
               </div>
               <span className="cw-key-label">{t.btnCw}</span>
               <span className="cw-paddle-hint">
                 {autoKeyMode === 0
                   ? isZh
-                    ? '按住此键板或键盘 [Enter] 拍发'
-                    : 'Hold pad or [Enter] key to transmit'
+                    ? `按住此键板或键盘 [${straightKeyLabel}] 拍发`
+                    : `Hold pad or [${straightKeyLabel}] key to transmit`
                   : autoKeyMode === 1
-                    ? 'Left / [ : · (Di)    |    Right / ] : — (Dah)'
-                    : 'Left / [ : — (Dah)    |    Right / ] : · (Di)'}
+                    ? `L / ${leftPaddleLabel} : · (Di)    |    R / ${rightPaddleLabel} : — (${settings.keyerMode === 'bug' ? 'Manual Dah' : 'Dah'})`
+                    : `L / ${leftPaddleLabel} : — (${settings.keyerMode === 'bug' ? 'Manual Dah' : 'Dah'})    |    R / ${rightPaddleLabel} : · (Di)`}
               </span>
             </button>
           </div>
@@ -1596,6 +1699,7 @@ export const App: React.FC = () => {
           t={t}
           networkStatus={networkStatus}
           serialConnected={serialConnected}
+          serialInputState={serialInputState}
           onConnectSerial={async () => {
             const ok = (await serialRef.current?.connect()) || false;
             setSerialConnected(ok);

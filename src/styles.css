@@ -1344,6 +1344,98 @@ body,
   line-height: 1.55;
 }
 
+/* Keyer Mode & Adapter Custom Key Binding Cards */
+.keyer-config-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.keyer-select-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.keyer-select-row > span {
+  min-width: 82px;
+  white-space: nowrap;
+}
+
+.wide-select {
+  flex: 1;
+  width: auto !important;
+  min-width: 180px;
+}
+
+.key-bind-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.key-bind-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.key-bind-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.key-bind-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent-blue);
+  background: var(--accent-blue-soft);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 5px;
+  padding: 2px 8px;
+  min-width: 56px;
+  text-align: center;
+}
+
+.io-input-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.serial-live-leds {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.serial-led-pill {
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.serial-led-pill.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
 /* Koch CopyPad Modal */
 .copypad-body {
   padding: 14px 16px;

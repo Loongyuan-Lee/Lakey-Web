@@ -44,9 +44,9 @@ No downloads, no backend server required, and 100% open source under **GPL-3.0**
 
 ## Features
 
-### 1. Four CW Sending Modes
-- **Manual Straight Key (`Manual`)**: Key with the on-screen CW pad (mouse/touch), `Enter`, or any custom Win32 VK key code configured in Settings.
-- **Auto Paddle Keyer (`Auto(L/R)` / `Auto(R/L)`)**: Hold Left/Right mouse buttons on the CW pad—or `[` / `]` / Left & Right arrow keys—for continuous `di` / `dah` keying.
+### 1. Four CW Sending Modes & Universal Keyer / Adapter Compatibility
+- **Manual Straight Key (`Manual`)**: Key with the on-screen CW pad (mouse/touch), `Enter`, or **any custom keyboard / USB HID CW adapter** via one-click **Key Capture** in Settings → Send (distinguishes exact physical keys like `ShiftLeft`/`ShiftRight` and `ControlLeft`/`ControlRight`).
+- **Multi-Mode Paddle Keyer (`Auto(L/R)` / `Auto(R/L)`)**: Built-in **Iambic B** (default), **Iambic A**, **Lakey Classic**, and semi-automatic **Bug** keyer algorithms with dual-button mouse squeeze on the CW pad and one-click USB adapter presets (**Lakey Default**, **VBand L/R Ctrl**, **VBand `[` / `]`**, **L/R Shift**, **Z / X**, **Arrow Keys**).
 - **Direct Keyboard & 42-Key Morse Keypad**: Type letters, digits, or punctuation directly on your keyboard or click the 42-key visual keypad to enqueue up to **8,192 characters**.
 - **Text File Streaming**: Load any `.txt` script (`F6`) into the transmit queue with instant Pause/Continue (`F5`) and Clear controls.
 
@@ -68,7 +68,7 @@ No downloads, no backend server required, and 100% open source under **GPL-3.0**
 - **Serverless Network CW QSO**:
   - Instant offline same-browser multi-tab QSO via `BroadcastChannel`.
   - Cross-Internet low-latency P2P CW QSO via WebRTC DataChannels (`PeerJS`), with automatic incoming peer discovery.
-- **Web Serial Hardware Keying (I/O)**: Key real CW transceivers directly from desktop Chrome/Edge using USB-to-Serial `DTR` / `RTS` pins (with optional polarity inversion).
+- **Web Serial Hardware Keying & Physical Key Input (I/O)**: From desktop Chrome/Edge, key real CW transceivers via USB-to-Serial `DTR` / `RTS` output pins *and* connect physical straight keys or dual paddles via `CTS` / `DSR` input lines (with optional polarity inversion and `DTR+RTS` bias power).
 - **Responsive Design & Native Themes**: Edge-to-edge fluid layout adapting from mobile phones to 4K monitors, with crisp `ResizeObserver` HiDPI canvases and one-click Dark/Light & English/Chinese switching.
 
 ---
@@ -77,9 +77,9 @@ No downloads, no backend server required, and 100% open source under **GPL-3.0**
 
 | Control / Shortcut | Action |
 | :--- | :--- |
-| `Enter` (configurable) / Hold **CW Pad** | Manual CW key down / up |
-| `Tab` | Cycle keying mode: `Manual` → `Auto(L/R)` → `Auto(R/L)` |
-| Left/Right Mouse on **CW Pad** or `[` `]` / `←` `→` | Di / Dah paddle keying in Auto mode |
+| `Enter` (customizable) / Hold **CW Pad** | Manual CW key down / up (supports USB HID straight-key adapters via Key Capture) |
+| `Tab` | Cycle keying mode: `Manual` → `Auto(L/R)` → `Auto(R/L)` (`Classic` / `Iambic A` / `Iambic B` / `Bug`) |
+| **CW Pad** L/R Squeeze or Bound Paddles (`[` `]`, `L/R Ctrl`, `L/R Shift`, `Z`/`X`, `←`/`→`) | Di / Dah paddle keying in Auto mode (VBand & custom USB paddle adapters supported) |
 | `A–Z`, `0–9`, `?`, `/`, `(`, `-`, `.`, `,`, `Space` | Queue character for automatic CW transmission |
 | `F5` | Pause / Continue transmit queue |
 | `F6` | Open `.txt` file to send |
@@ -152,13 +152,14 @@ Lakey-Web/
 ├── src/
 │   ├── core/
 │   │   ├── audioEngine.ts        # Web Audio CW sidetone, QRM AudioWorklet, Mic/Loopback capture
+│   │   ├── keyerEngine.ts        # Classic, Iambic A, Iambic B & Bug paddle keyer state machine
 │   │   ├── fft.ts                # Radix-2 Cooley-Tukey FFT & waveform trigger sync
 │   │   ├── morseTable.ts         # 42-char Morse bitmask table & PARIS WPM math
 │   │   ├── morseParser.ts        # Binary-tree Morse decoder & jitter filter
 │   │   ├── wavExport.ts          # 16-bit PCM RIFF WAVE generator & Koch sample builder
 │   │   ├── networkEngine.ts      # BroadcastChannel + PeerJS WebRTC serverless QSO
-│   │   ├── serialEngine.ts       # Web Serial API DTR/RTS transceiver keying
-│   │   ├── settings.ts           # Settings persistence, sanitization & lakey.ini I/O
+│   │   ├── serialEngine.ts       # Web Serial API DTR/RTS keying output & CTS/DSR physical key input
+│   │   ├── settings.ts           # Settings, USB adapter presets, validation & lakey.ini I/O
 │   │   └── i18n.ts               # Bilingual Chinese / English strings
 │   ├── components/
 │   │   ├── WaveCaptureCanvas.tsx # HiDPI ResizeObserver oscilloscope & FFT analyzer
