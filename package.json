@@ -1,0 +1,42 @@
+{
+  "name": "lakey-web",
+  "version": "2.2.0",
+  "description": "Lakey Web — A faithful full-featured web port of idirect3d/lakey CW / Morse code training workbench",
+  "homepage": "https://loongyuan-lee.github.io/Lakey-Web/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Loongyuan-Lee/Lakey-Web.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Loongyuan-Lee/Lakey-Web/issues"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "morse",
+    "cw",
+    "ham-radio",
+    "lakey",
+    "koch",
+    "spectrogram",
+    "amateur-radio"
+  ],
+  "license": "GPL-3.0",
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
