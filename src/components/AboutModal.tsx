@@ -26,16 +26,38 @@ export const AboutModal: React.FC<AboutModalProps> = ({ t, onClose }) => {
             <div className="about-info">
               <div className="about-ver">Lakey Web — Version 2.2.0020 (Paper)</div>
               <div>Original Lakey (C) 2006-2020 DE BG1VLZ</div>
-              <div>idirect3d@hotmail.com · GPLv3 Open Source</div>
-              <div className="about-73">VY 73 ^_^</div>
-              <div className="about-link">
-                <a
-                  href="https://github.com/idirect3d/lakey"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  github.com/idirect3d/lakey
-                </a>
+              <div>GPL-3.0 Open Source · VY 73 ^_^</div>
+              <div className="about-links-list">
+                <div className="about-link">
+                  <span>Web Author: </span>
+                  <a
+                    href="https://github.com/Loongyuan-Lee"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    github.com/Loongyuan-Lee
+                  </a>
+                </div>
+                <div className="about-link">
+                  <span>Web Repo: </span>
+                  <a
+                    href="https://github.com/Loongyuan-Lee/Lakey-Web"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Loongyuan-Lee/Lakey-Web
+                  </a>
+                </div>
+                <div className="about-link">
+                  <span>Original Repo: </span>
+                  <a
+                    href="https://github.com/idirect3d/lakey"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    idirect3d/lakey
+                  </a>
+                </div>
               </div>
             </div>
           </div>
