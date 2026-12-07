@@ -12,7 +12,7 @@
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-**[在线体验 (GitHub Pages)](https://loongyuan-lee.github.io/Lakey-Web/)**
+**[在线体验（Cloudflare Pages 主站）](https://lakey-web.pages.dev)** · **[备用镜像（GitHub Pages）](https://loongyuan-lee.github.io/Lakey-Web/)**
 
 <br />
 
@@ -133,8 +133,8 @@ npm run preview
 
 ### 方式二：Cloudflare Pages（全球 CDN，国内访问更稳）
 1. 登录 **Cloudflare Dashboard → Workers & Pages → Create → Pages** 并关联本 GitHub 仓库。
-2. 构建命令填写 `npm run build`，输出目录填写 `dist`。
-3. 部署完成后即可获得免费 `*.pages.dev` HTTPS 域名，亦可一键绑定自定义域名。
+2. 构建命令填写 `npm run build`，输出目录填写 `dist`，并添加环境变量 `NODE_VERSION=22`。
+3. 部署完成后即可获得免费 `*.pages.dev` HTTPS 域名（如 [`https://lakey-web.pages.dev`](https://lakey-web.pages.dev)），亦可一键绑定自定义域名。
 
 ---
 

@@ -12,7 +12,7 @@
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-**[Live Demo (GitHub Pages)](https://loongyuan-lee.github.io/Lakey-Web/)**
+**[Live Demo (Cloudflare Pages)](https://lakey-web.pages.dev)** · **[Mirror (GitHub Pages)](https://loongyuan-lee.github.io/Lakey-Web/)**
 
 <br />
 
@@ -133,8 +133,8 @@ Lakey Web compiles to pure static assets in `dist/` (`base: './'`) and deploys f
 
 ### Option 2: Cloudflare Pages
 1. Connect this GitHub repository in **Cloudflare Dashboard → Workers & Pages → Create → Pages**.
-2. Set **Build command** to `npm run build` and **Build output directory** to `dist`.
-3. Deploy to get a free `*.pages.dev` HTTPS domain or bind your own custom domain.
+2. Set **Build command** to `npm run build`, **Build output directory** to `dist`, and environment variable `NODE_VERSION=22`.
+3. Deploy to get a free `*.pages.dev` HTTPS domain (e.g. [`https://lakey-web.pages.dev`](https://lakey-web.pages.dev)) or bind your own custom domain.
 
 ---
 

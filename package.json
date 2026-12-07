@@ -2,7 +2,7 @@
   "name": "lakey-web",
   "version": "2.2.0",
   "description": "Lakey Web — A faithful full-featured web port of idirect3d/lakey CW / Morse code training workbench",
-  "homepage": "https://loongyuan-lee.github.io/Lakey-Web/",
+  "homepage": "https://lakey-web.pages.dev",
   "repository": {
     "type": "git",
     "url": "https://github.com/Loongyuan-Lee/Lakey-Web.git"
